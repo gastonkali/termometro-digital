@@ -78,9 +78,15 @@ def lanzar_navegador_sesion(headless: bool = False):
             channel="chrome"
         )
     except Exception:
-        context = p.chromium.launch_persistent_context(
-            **launch_kwargs
-        )
+        try:
+            context = p.chromium.launch_persistent_context(
+                **launch_kwargs,
+                channel="msedge"
+            )
+        except Exception:
+            context = p.chromium.launch_persistent_context(
+                **launch_kwargs
+            )
     setattr(context, "_es_cdp", False)
     return p, context
 
