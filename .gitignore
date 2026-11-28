@@ -30,3 +30,8 @@ env/
 # Logs y estado de ejecución local
 *.log
 scraper_state.json
+
+# PyInstaller / Build
+build/
+dist/
+*.spec.bak
