@@ -9,6 +9,7 @@ leyendo el feed de búsqueda, textos completos y comentarios de vecinos.
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
@@ -24,7 +25,51 @@ else:
 
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+def _encontrar_navegador_nativo() -> Optional[str]:
+    """Busca el ejecutable real de Google Chrome o Microsoft Edge en Windows."""
+    local_app = os.getenv("LOCALAPPDATA", "")
+    candidatos = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.join(local_app, r"Google\Chrome\Application\chrome.exe") if local_app else "",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ]
+    for ruta in candidatos:
+        if ruta and os.path.isfile(ruta):
+            return ruta
+    return None
+
+def _abrir_chrome_nativo_login(urls: List[str]) -> bool:
+    """
+    Abre Google Chrome (o Edge) de forma 100% NATIVA sin Playwright ni flags de
+    automatización, usando el perfil persistente SESSION_DIR.
+    Esto evita los bloqueos de Google ('Es posible que no sean seguros este navegador'),
+    Facebook 2FA y X al iniciar sesión.
+    """
+    exe = _encontrar_navegador_nativo()
+    if not exe:
+        return False
+
+    _desbloquear_perfil(SESSION_DIR)
+    cmd = [
+        exe,
+        f"--user-data-dir={SESSION_DIR}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--start-maximized",
+        *urls,
+    ]
+    print(f"  🌐 Abriendo navegador nativo limpio ({os.path.basename(exe)}) sin automatización...")
+    print(f"  📁 Perfil de sesión: {SESSION_DIR}")
+    proc = subprocess.Popen(cmd)
+    print("  ⏳ Iniciá sesión normalmente en las pestañas abiertas.")
+    print("  🔒 Cuando termines de acceder a tus cuentas, CERRÁ TODA LA VENTANA del navegador.")
+    try:
+        proc.wait()
+    except KeyboardInterrupt:
+        pass
+    return True
 
 def _obtener_session_dir() -> str:
     """Devuelve la ruta persistente de sesiones. Prioriza LOCALAPPDATA para
@@ -95,7 +140,7 @@ def lanzar_navegador_sesion(headless: bool = False):
     launch_kwargs = {
         "user_data_dir": SESSION_DIR,
         "headless": headless,
-        "user_agent": DEFAULT_USER_AGENT,
+        "ignore_default_args": ["--enable-automation"],
         "permissions": ["clipboard-read", "clipboard-write"],
         "args": [
             "--remote-debugging-port=9222",
@@ -2512,6 +2557,10 @@ def conectar_cuenta_x():
     print("Cuando termines de iniciar sesión, simplemente cerrá la ventana.")
     print("=======================================================\n")
 
+    if _abrir_chrome_nativo_login(["https://x.com"]):
+        print("\n✓ Sesión de X guardada correctamente.")
+        return
+
     p, context = lanzar_navegador_sesion(headless=False)
     page = context.pages[0] if context.pages else context.new_page()
     page.goto("https://x.com")
@@ -2530,57 +2579,54 @@ def conectar_cuenta_x():
 
 def conectar_cuenta_ig():
     """
-    Abre o enfoca la pestaña de Instagram en el navegador permanente
+    Abre o enfoca la pestaña de Instagram en el navegador nativo
     para iniciar sesión o actualizar la cuenta con los nuevos seguidos.
     """
     print("\n=======================================================")
     print("📸 CONECTAR CUENTA DE INSTAGRAM — Termómetro Digital")
-    print("Se abrió la pestaña de Instagram en tu navegador.")
+    print("Se abrirá Instagram en tu navegador Chrome nativo (sin bloqueos).")
     print("Iniciá sesión con tu cuenta actualizada.")
     print("Tus seguidos y sesiones quedan guardados permanentemente.")
     print("=======================================================\n")
 
-    p = sync_playwright().start()
+    if _abrir_chrome_nativo_login(["https://www.instagram.com/accounts/login/"]):
+        print("\n✓ Sesión de Instagram guardada correctamente.")
+        return
+
+    p_c, context = lanzar_navegador_sesion(headless=False)
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto("https://www.instagram.com/accounts/login/")
+    print("Esperando a que cierres la ventana...")
     try:
-        browser_cdp = p.chromium.connect_over_cdp("http://127.0.0.1:9222")
-        ctx = browser_cdp.contexts[0]
-        page_ig = next((pg for pg in ctx.pages if "instagram.com" in pg.url), None)
-        if not page_ig:
-            page_ig = ctx.new_page()
-        page_ig.goto("https://www.instagram.com/accounts/login/")
-        page_ig.bring_to_front()
-        print("✓ Pestaña de Instagram activa en el navegador.")
-        print("Iniciá sesión en la ventana y dejala abierta.")
-        browser_cdp.close()
+        while len(context.pages) > 0:
+            time.sleep(1)
     except Exception:
-        p_c, context = lanzar_navegador_sesion(headless=False)
-        page = context.new_page()
-        page.goto("https://www.instagram.com/accounts/login/")
-        print("Esperando a que cierres la ventana...")
-        try:
-            while len(context.pages) > 0:
-                time.sleep(1)
-        except Exception:
-            pass
-        finally:
-            context.close()
-            p_c.stop()
+        pass
     finally:
-        p.stop()
+        context.close()
+        p_c.stop()
 
 
 def modo_login():
     """
-    Abre el navegador en modo visible para que inicies sesión
-    en Facebook, X e Instagram una única vez si no lo hiciste todavía.
+    Abre Google Chrome de forma 100% nativa (sin automatización) para que inicies sesión
+    en Facebook, X e Instagram una única vez sin bloqueos de Google/Meta/X.
     """
     print("\n=======================================================")
     print("🔑 MODO INICIO DE SESIÓN — Termómetro Digital PBA")
-    print("Se abrirá una ventana de Chrome.")
+    print("Se abrirá Google Chrome normal (sin modo automatizado).")
     print("Iniciá sesión en Facebook, X (Twitter) e Instagram.")
     print("Tus sesiones quedarán guardadas permanentemente en este perfil.")
     print("Cuando termines de loguearte, cerrá la ventana del navegador.")
     print("=======================================================\n")
+
+    if _abrir_chrome_nativo_login([
+        "https://www.facebook.com",
+        "https://x.com",
+        "https://www.instagram.com",
+    ]):
+        print("✓ Sesiones guardadas correctamente.")
+        return
 
     p, context = lanzar_navegador_sesion(headless=False)
     page = context.pages[0] if context.pages else context.new_page()
