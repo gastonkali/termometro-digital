@@ -82,8 +82,8 @@ def menu_barrido_manual():
     print("El sistema recorrerá Google Noticias, búsquedas públicas de PBA,")
     print("páginas de medios locales verificadas, grupos vecinales y cuentas de Instagram.")
     print("")
-    headless_input = input("¿Correr con navegador en segundo plano (oculto)? (S/N) [por defecto S]: ").strip().lower()
-    headless = False if headless_input == "n" else True
+    headless_input = input("¿Correr con navegador en segundo plano (oculto)? (S/N) [por defecto N, recomendado]: ").strip().lower()
+    headless = True if headless_input == "s" else False
     
     max_c_input = input("Cantidad de consultas a ejecutar por pasada [por defecto 6]: ").strip()
     max_consultas = int(max_c_input) if max_c_input.isdigit() else 6
@@ -108,8 +108,8 @@ def menu_monitoreo_continuo():
     int_input = input("Intervalo entre barridos en minutos [por defecto 60]: ").strip()
     intervalo_min = int(int_input) if int_input.isdigit() and int(int_input) > 0 else 60
     
-    headless_input = input("¿Navegador oculto (headless)? (S/N) [por defecto S]: ").strip().lower()
-    headless = False if headless_input == "n" else True
+    headless_input = input("¿Navegador oculto (headless)? (S/N) [por defecto N, recomendado]: ").strip().lower()
+    headless = True if headless_input == "s" else False
 
     print(f"\nIniciando monitor continuo (ciclos cada {intervalo_min} minutos)...")
     print("Presioná CTRL + C en cualquier momento para detenerlo.")
