@@ -17,9 +17,12 @@ import requests
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
-load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+if getattr(sys, 'frozen', False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-BASE_DIR = os.path.dirname(__file__)
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 SESSION_DIR = os.path.join(BASE_DIR, "user_session_browser")
 os.makedirs(SESSION_DIR, exist_ok=True)
 
@@ -64,7 +67,6 @@ def lanzar_navegador_sesion(headless: bool = False):
     launch_kwargs = {
         "user_data_dir": SESSION_DIR,
         "headless": headless,
-        "viewport": {"width": 1280, "height": 850},
         "permissions": ["clipboard-read", "clipboard-write"],
         "args": [
             "--remote-debugging-port=9222",
@@ -72,6 +74,10 @@ def lanzar_navegador_sesion(headless: bool = False):
             "--start-maximized"
         ]
     }
+    if headless:
+        launch_kwargs["viewport"] = {"width": 1280, "height": 850}
+    else:
+        launch_kwargs["no_viewport"] = True
     try:
         context = p.chromium.launch_persistent_context(
             **launch_kwargs,
@@ -2549,7 +2555,7 @@ def modo_login():
     print("=======================================================\n")
 
     p, context = lanzar_navegador_sesion(headless=False)
-    page = context.new_page()
+    page = context.pages[0] if context.pages else context.new_page()
     page.goto("https://www.facebook.com")
     
     # Abrir pestañas para X e Instagram
