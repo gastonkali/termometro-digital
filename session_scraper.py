@@ -23,8 +23,35 @@ else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 load_dotenv(os.path.join(BASE_DIR, ".env"))
-SESSION_DIR = os.path.join(BASE_DIR, "user_session_browser")
-os.makedirs(SESSION_DIR, exist_ok=True)
+
+DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+def _obtener_session_dir() -> str:
+    """Devuelve la ruta persistente de sesiones. Prioriza LOCALAPPDATA para
+    evitar que OneDrive bloquee las bases de datos SQLite y LevelDB de Chromium."""
+    env_dir = os.getenv("TERMOMETRO_SESSION_DIR")
+    if env_dir:
+        os.makedirs(env_dir, exist_ok=True)
+        return env_dir
+    local_app_data = os.getenv("LOCALAPPDATA")
+    if local_app_data:
+        s_dir = os.path.join(local_app_data, "TermometroDigital", "user_session_browser")
+    else:
+        s_dir = os.path.join(BASE_DIR, "user_session_browser")
+    os.makedirs(s_dir, exist_ok=True)
+    return s_dir
+
+SESSION_DIR = _obtener_session_dir()
+
+def _desbloquear_perfil(s_dir: str):
+    """Elimina bloqueos residuales de Chromium de corridas previas."""
+    for lk in ["SingletonLock", "SingletonCookie", "SingletonSocket", "lockfile"]:
+        f_lk = os.path.join(s_dir, lk)
+        if os.path.exists(f_lk):
+            try:
+                os.remove(f_lk)
+            except Exception:
+                pass
 
 API_INGEST_URL = "http://127.0.0.1:5055/api/ingest"
 
@@ -64,13 +91,14 @@ def lanzar_navegador_sesion(headless: bool = False):
         pass
 
     # 2. Si no hay navegador en 9222, lanzar contexto persistente tradicional
+    _desbloquear_perfil(SESSION_DIR)
     launch_kwargs = {
         "user_data_dir": SESSION_DIR,
         "headless": headless,
+        "user_agent": DEFAULT_USER_AGENT,
         "permissions": ["clipboard-read", "clipboard-write"],
         "args": [
             "--remote-debugging-port=9222",
-            "--disable-blink-features=AutomationControlled",
             "--start-maximized"
         ]
     }
@@ -2485,8 +2513,8 @@ def conectar_cuenta_x():
     print("=======================================================\n")
 
     p, context = lanzar_navegador_sesion(headless=False)
-    page = context.new_page()
-    page.goto("https://x.com/home")
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto("https://x.com")
 
     print("Esperando a que cierres la ventana del navegador...")
     try:
@@ -2560,7 +2588,7 @@ def modo_login():
     
     # Abrir pestañas para X e Instagram
     page_x = context.new_page()
-    page_x.goto("https://x.com/login")
+    page_x.goto("https://x.com")
 
     page_ig = context.new_page()
     page_ig.goto("https://www.instagram.com")
