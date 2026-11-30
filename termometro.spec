@@ -25,6 +25,8 @@ a = Analysis(
         'bs4',
         'sqlite3',
         'rich',
+        'pdf_monitoreo',
+        'pdf_fichas',
     ],
     hookspath=[],
     hooksconfig={},

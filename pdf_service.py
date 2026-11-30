@@ -1526,15 +1526,22 @@ def compilar_pdf_desde_html(html_content: str, ruta_salida_pdf: str) -> bool:
 
 
 def formato_pdf() -> str:
-    """'fichas' (9:16, mismo diseño que el skill de barrido) o 'a4' (tablas)."""
-    return "a4" if os.getenv("TERMOMETRO_FORMATO_PDF", "fichas").strip().lower() == "a4" else "fichas"
+    """'monitoreo' (tarjetas modernas 9:16), 'fichas' (9:16 clásico) o 'a4' (tablas)."""
+    fmt = os.getenv("TERMOMETRO_FORMATO_PDF", "monitoreo").strip().lower()
+    if fmt in ("a4", "fichas", "monitoreo"):
+        return fmt
+    return "monitoreo"
 
 
 def generar_html_segun_formato(edicion_id: Optional[int] = None, horas_atras: Optional[int] = None) -> str:
-    if formato_pdf() == "a4":
+    fmt = formato_pdf()
+    if fmt == "a4":
         return generar_html_reporte(edicion_id=edicion_id, horas_atras=horas_atras)
-    from pdf_fichas import generar_html_fichas
-    return generar_html_fichas(edicion_id=edicion_id, horas_atras=horas_atras)
+    if fmt == "fichas":
+        from pdf_fichas import generar_html_fichas
+        return generar_html_fichas(edicion_id=edicion_id, horas_atras=horas_atras)
+    from pdf_monitoreo import generar_html_monitoreo
+    return generar_html_monitoreo(edicion_id=edicion_id, horas_atras=horas_atras)
 
 
 def crear_reporte_pdf_edicion(edicion_id: int) -> Optional[str]:
